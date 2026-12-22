@@ -23,6 +23,7 @@ TEMPLATE = Path(__file__).with_name("RFQ-CXXXXXX_Project_name.xlsx")
 OUT_DIR = Path("excel")
 CLIENT_NAME = "Keretapi Tanah Melayu Berhad (KTMB)"
 MAX_TITLE = 40  # characters of RFQ title kept in the file name
+TRAILING_FILLER = {"FOR", "OF", "AND", "AT", "IN", "TO", "ON", "WITH", "DI", "DAN", "UNTUK", "KE", "BAGI", "SERTA", "&"}
 
 
 def _date(text):
@@ -50,14 +51,18 @@ def project_id(rfq_no):
 
 
 def _file_name(row, today):
-    """RFQ-C<yymmdd>-<short title>.xlsx, e.g. 22 Dec 2026 -> RFQ-C261222-AIR CYLINDER FOR EMU CLASS 83.xlsx"""
+    """RFQ-<project id>-<short title>.xlsx, e.g. KTM30003697 -> RFQ-K3-03697-AIR CYLINDER FOR EMU CLASS 83.xlsx"""
     title = re.sub(r"^\s*(SUPPLY\s+AND\s+DELIVERY|SUPPLY|DELIVERY)(\s+OF)?\s*", "", row["title"], flags=re.I)
     title = re.sub(r"\b0?\d+\s+LINE\s+ITEMS?\b", "", title, flags=re.I)
     title = re.sub(r"[^A-Za-z0-9 ]", " ", title)
     title = re.sub(r"\s+", " ", title).strip()
     if len(title) > MAX_TITLE:  # cut at a word boundary
         title = title[:MAX_TITLE].rsplit(" ", 1)[0]
-    return f"RFQ-C{today:%y%m%d}-{title or row['rfq']}"
+    words = title.split()
+    while len(words) > 1 and words[-1].upper() in TRAILING_FILLER:  # no dangling "FOR", "OF", "AND"...
+        words.pop()
+    title = " ".join(words)
+    return f"RFQ-{project_id(row['rfq']) or re.sub(r'[^A-Za-z0-9]+', '', row['rfq'])}-{title or row['rfq']}"
 
 
 def _free_path(out_dir, stem, rfq_no):
