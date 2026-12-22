@@ -21,13 +21,13 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import requests
 from bs4 import BeautifulSoup
 
 from rfq_detail import (append_log, fetch_detail, parse_detail, summary_text, write_report)
-from rfq_excel import fill_template
+from rfq_excel import fill_template, project_id, short_title
 
 URL = "https://form.ktmb.com.my/eproc/eProc/index.php?module=weba&cat=1"
 STATE_FILE = Path(os.getenv("RFQ_STATE_FILE", "seen_rfqs.json"))
@@ -168,15 +168,106 @@ def is_open(row, today):
     return deadline is None or deadline >= today
 
 
-def fmt(row):
-    return (
-        f"[{row['cat']}] {row['rfq']}\n"
-        f"{row['title']}\n"
-        f"RM{row['price']} | buy by {row['last_purchase']} | closes {row['closing']}"
-        f"{summary_text(row.get('detail'))}\n"
-        + (f"Excel ready: excel/{row['excel']} (in your GitHub repo)\n" if row.get("excel") else "")
-        + f"{row['url']}"
-    )
+SKIP_FILE = Path(__file__).with_name("skip.txt")  # optional: RFQ numbers you no longer want reminders for
+REMIND_WORKING_DAYS = 2
+
+
+def working_days_left(deadline, today):
+    """Mon-Fri days after today up to the deadline (public holidays are not known)."""
+    return sum((today + timedelta(d)).weekday() < 5 for d in range(1, (deadline - today).days + 1))
+
+
+def excel_link(name):
+    """Link to the file on GitHub; only known when running inside GitHub Actions."""
+    repo = os.getenv("GITHUB_REPOSITORY")
+    if not (repo and name):
+        return None
+    return f"https://github.com/{repo}/blob/{os.getenv('GITHUB_REF_NAME') or 'main'}/excel/{quote(name)}"
+
+
+def compact(row, today, label):
+    """Returns (title, body, urgent) for one short phone alert."""
+    d = row.get("detail") or {}
+    pid = project_id(row["rfq"]) or row["rfq"]
+    buy, sub = parse_date(row["last_purchase"]), parse_date(row["closing"])
+    short = lambda x: f"{x.day}/{x.month}" if x else "?"
+    urgent = bool(buy) and working_days_left(buy, today) <= REMIND_WORKING_DAYS
+    left = ""
+    if buy:
+        n = (buy - today).days
+        left = " (TODAY)" if n == 0 else f" ({n} day{'s' if n != 1 else ''})"
+    items = d.get("items") or []
+    head = [label, pid] + ([f"{len(items)} item{'s' if len(items) != 1 else ''}"] if items else []) + [f"RM{row['price']}"]
+    lines = [short_title(row) or row["title"][:40], f"Buy by {short(buy)}{left} | Submit {short(sub)}"]
+    if row["cat"] == "REVIEW":
+        lines.append("REVIEW: also mentions installation/service work")
+    if d.get("error"):
+        lines.append("Could not read the details. Open the RFQ and check.")
+    else:
+        if d.get("pic") or d.get("phone"):
+            lines.append(f"PIC: {d.get('pic') or '-'} {d.get('phone') or ''}".strip())
+        visit = d.get("site_visit") or row.get("site_visit") or ""
+        lines.append(f"Delivery fee: {'YES' if d.get('delivery_lines') else 'no'}")
+        if re.search(r"\d", visit):
+            when = parse_date(visit.split()[0])
+            note = "DATE PASSED, check if you can still quote" if when and when < today else "check if compulsory"
+            lines.append(f"SITE VISIT: {visit} ({note})")
+        if not items:
+            lines.append("Items: none read, open the RFQ")
+        elif len(items) <= 2:
+            lines += [f"{i['qty']} {i['uom']} x {i['description'][:60]}" for i in items]
+        else:
+            def qty(i):
+                try:
+                    return float(i["qty"].replace(",", ""))
+                except ValueError:
+                    return 0
+            top = max(items, key=qty)
+            lines.append(f"Biggest qty: {top['qty']} x {top['description'][:40]}")
+    if urgent:
+        lines.append("Document opens 3 hours after payment, pay early.")
+    return " | ".join(head), "\n".join(lines), urgent
+
+
+def send_compact(row, today, label):
+    """One alert per RFQ. Tapping it opens the Excel (or the RFQ page if there is none)."""
+    title, body, urgent = compact(row, today, label)
+    link = excel_link(row.get("excel")) or row["url"]
+    if row.get("excel"):
+        body += "\nTap to open the Excel (ready in about 1 minute)"
+    print(f"\n{title}\n{body}\n{link}")
+    return notify(title, body, click=link, priority="high" if urgent else None)
+
+
+def skipped_rfqs():
+    if not SKIP_FILE.exists():
+        return set()
+    return {l.strip().upper() for l in SKIP_FILE.read_text(encoding="utf-8-sig").splitlines()
+            if l.strip() and not l.startswith("#")}
+
+
+def existing_excel(row):
+    pid = project_id(row["rfq"])
+    found = sorted(Path("excel").glob(f"RFQ-{pid}-*.xlsx")) if pid else []
+    return found[0].name if found else None
+
+
+def send_reminders(rows, state, today, args, just_alerted):
+    """One reminder per day while a tracked supply RFQ has <= 2 working days left to buy."""
+    skip = skipped_rfqs()
+    for r in rows:
+        buy = parse_date(r["last_purchase"])
+        entry = state["seen"].get(r["rfq"])
+        if (r["cat"] == "SKIP" or r["rfq"] in just_alerted or entry is None or not buy or buy < today
+                or working_days_left(buy, today) > REMIND_WORKING_DAYS
+                or entry.get("reminded") == today.isoformat()
+                or {r["rfq"].upper(), (project_id(r["rfq"]) or "").upper()} & skip):
+            continue
+        r["detail"] = get_detail(r, args)
+        r["excel"] = existing_excel(r)
+        configured, ok = send_compact(r, today, "CLOSING")
+        if configured and ok:
+            entry["reminded"] = today.isoformat()
 
 
 def get_detail(row, args):
@@ -206,7 +297,7 @@ def save_state(state):
 
 
 # -------------------------------- notifications --------------------------------
-def notify(subject, body):
+def notify(subject, body, click=None, priority=None):
     """Send through every configured channel.
     Returns (configured, ok): whether any channel is set up, and whether all
     configured channels delivered."""
@@ -220,10 +311,15 @@ def notify(subject, body):
             r = requests.post(
                 f"{server}/{topic}",
                 data=body.encode("utf-8"),
-                headers={"Title": subject},
+                headers={k: v for k, v in {
+                    "Title": subject.encode("ascii", "replace").decode(),
+                    "Click": click,
+                    "Priority": priority,
+                }.items() if v},
                 timeout=20,
             )
             r.raise_for_status()
+            print(f"ntfy: message accepted by the server (HTTP {r.status_code}).")
         except requests.RequestException as exc:
             print(f"ntfy failed: {exc}", file=sys.stderr)
             ok = False
@@ -236,7 +332,7 @@ def notify(subject, body):
                 f"https://api.telegram.org/bot{token}/sendMessage",
                 json={
                     "chat_id": chat,
-                    "text": f"{subject}\n\n{body}"[:4000],
+                    "text": f"{subject}\n\n{body}\n{click or ''}"[:4000],
                     "disable_web_page_preview": True,
                 },
                 timeout=20,
@@ -254,7 +350,7 @@ def notify(subject, body):
             msg["Subject"] = subject
             msg["From"] = os.getenv("MAIL_FROM") or os.getenv("SMTP_USER", "")
             msg["To"] = mail_to
-            msg.set_content(body)
+            msg.set_content(f"{body}\n{click}" if click else body)
             with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=30) as smtp:
                 smtp.starttls()
                 if os.getenv("SMTP_USER"):
@@ -264,6 +360,11 @@ def notify(subject, body):
             print(f"Email failed: {exc}", file=sys.stderr)
             ok = False
 
+    if not configured:
+        print("::error::NO NOTIFICATION SENT. The GitHub secret NTFY_TOPIC is missing or empty. "
+              "Settings > Secrets and variables > Actions > New repository SECRET, name NTFY_TOPIC.")
+    elif not ok:
+        print("::error::A notification channel failed. See the lines above.")
     return configured, ok
 
 
@@ -281,6 +382,10 @@ def main():
     args = ap.parse_args()
 
     today = date.fromisoformat(args.today) if args.today else datetime.now(MYT).date()
+
+    if (args.excel_for or "").strip().lower() == "test":  # type "test" in the Run workflow box
+        configured, ok = notify("KTMB RFQ watcher test", "If you can read this on your phone, alerts work.")
+        return 0 if (configured and ok) else 6
 
     try:
         html = Path(args.file).read_text(encoding="utf-8") if args.file else fetch(verify=not args.insecure)
@@ -315,7 +420,8 @@ def main():
         append_log(r, r["detail"])
         path = fill_template(r, r["detail"], today)
         print("Excel written:", path)
-        notify("KTMB: Excel ready", f"{r['rfq']}: {r['title']}\nFile: excel/{path.name} (in your GitHub repo, excel folder)")
+        r["excel"] = path.name
+        send_compact(r, today, "EXCEL READY")
         return 0
 
     first_run = not STATE_FILE.exists()
@@ -338,9 +444,11 @@ def main():
             print(f"  {flag} {r['cat']:6} {r['rfq']:15} {r['title'][:70]}")
     for r in relevant:
         r["detail"] = get_detail(r, args)
-        print("\n" + fmt(r))
 
     if args.dry_run:
+        for r in relevant:
+            title, body, _ = compact(r, today, "NEW")
+            print(f"\n{title}\n{body}")
         return 0
 
     for r in relevant:
@@ -355,29 +463,31 @@ def main():
         total = sum(r["cat"] != "SKIP" for r in rows)
         configured, _ = notify(
             "KTMB RFQ watcher is on",
-            f"Setup OK. Tracking {len(rows)} RFQs ({total} supply/delivery). "
-            "You will be notified when a new supply/delivery RFQ appears.",
+            f"Setup OK. Tracking {len(rows)} RFQs ({total} supply/delivery).",
         )
         if not configured:
             print("No notifier configured (set NTFY_TOPIC, Telegram or SMTP variables).", file=sys.stderr)
-        if relevant:
-            notify(f"KTMB: {len(relevant)} open supply RFQ(s)", "\n\n".join(fmt(r) for r in relevant))
-    elif relevant:
-        configured, ok = notify(
-            f"KTMB: {len(relevant)} new supply RFQ(s)",
-            "\n\n".join(fmt(r) for r in relevant),
-        )
-        if not configured or not ok:
-            print("Notification not delivered; state NOT saved so the next run retries.", file=sys.stderr)
-            return 3
+
+    failed = set()
+    for r in relevant:
+        configured, ok = send_compact(r, today, "NEW")
+        if not (configured and ok):
+            failed.add(r["rfq"])
 
     for r in new_rows:
+        if r["rfq"] in failed:
+            continue  # not marked as seen, so the next run retries it
         state["seen"][r["rfq"]] = {
             "first_seen": today.isoformat(),
             "title": r["title"],
             "category": r["cat"],
         }
+    if not first_run or args.notify_existing:
+        send_reminders(rows, state, today, args, {r["rfq"] for r in relevant})
     save_state(state)
+    if failed:
+        print("Some alerts were not delivered; they will be retried on the next run.", file=sys.stderr)
+        return 3
     return 0
 
 

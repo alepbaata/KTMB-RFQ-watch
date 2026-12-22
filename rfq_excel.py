@@ -50,8 +50,8 @@ def project_id(rfq_no):
     return f"K{m.group(1)[0]}-{m.group(1)[-5:]}" if m else None
 
 
-def _file_name(row, today):
-    """RFQ-<project id>-<short title>.xlsx, e.g. KTM30003697 -> RFQ-K3-03697-AIR CYLINDER FOR EMU CLASS 83.xlsx"""
+def short_title(row):
+    """RFQ title without 'SUPPLY AND DELIVERY OF', cut to MAX_TITLE characters."""
     title = re.sub(r"^\s*(SUPPLY\s+AND\s+DELIVERY|SUPPLY|DELIVERY)(\s+OF)?\s*", "", row["title"], flags=re.I)
     title = re.sub(r"\b0?\d+\s+LINE\s+ITEMS?\b", "", title, flags=re.I)
     title = re.sub(r"[^A-Za-z0-9 ]", " ", title)
@@ -62,7 +62,12 @@ def _file_name(row, today):
     while len(words) > 1 and words[-1].upper() in TRAILING_FILLER:  # no dangling "FOR", "OF", "AND"...
         words.pop()
     title = " ".join(words)
-    return f"RFQ-{project_id(row['rfq']) or re.sub(r'[^A-Za-z0-9]+', '', row['rfq'])}-{title or row['rfq']}"
+    return title
+
+
+def _file_name(row, today):
+    """RFQ-<project id>-<short title>.xlsx, e.g. KTM30003697 -> RFQ-K3-03697-AIR CYLINDER FOR EMU CLASS 83.xlsx"""
+    return f"RFQ-{project_id(row['rfq']) or re.sub(r'[^A-Za-z0-9]+', '', row['rfq'])}-{short_title(row) or row['rfq']}"
 
 
 def _free_path(out_dir, stem, rfq_no):
@@ -78,6 +83,19 @@ def _free_path(out_dir, stem, rfq_no):
         k += 1
         path = out_dir / f"{stem}-{k}.xlsx"
     return path
+
+
+def _quote_formulas(lst, r):
+    """Quantities follow column D into the selling + 3 supplier blocks; RM cost from USD x rate (cell Q6);
+    totals for all three suppliers. Blank inputs stay blank."""
+    for col in ("K", "T", "AD", "AN"):                       # quantity required
+        lst[f"{col}{r}"] = f"=D{r}"
+    for usd, rm, qty, total in (("R", "S", "T", "U"), ("AB", "AC", "AD", "AE"), ("AL", "AM", "AN", "AO")):
+        lst[f"{rm}{r}"] = f'=IF({usd}{r}="","",{usd}{r}*$Q$6)'   # type over it if the quote is in RM
+        lst[f"{total}{r}"] = f'=IF({rm}{r}="","",{rm}{r}*{qty}{r})'
+        for c in (usd, rm, total):
+            if lst[f"{c}{r}"].number_format == "General":
+                lst[f"{c}{r}"].number_format = "#,##0.00"
 
 
 def fill_template(row, detail, today, out_dir=OUT_DIR, template=TEMPLATE):
@@ -139,6 +157,7 @@ def fill_template(row, detail, today, out_dir=OUT_DIR, template=TEMPLATE):
         r = 10 + i
         it = items[i] if i < len(items) else None
         lst.cell(r, 1).value = i + 1
+        _quote_formulas(lst, r)
         if it:
             lst.cell(r, 2).value = it["item_no"] if it["item_no"] != "-" else None
             lst.cell(r, 3).value = it["description"]

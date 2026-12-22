@@ -64,3 +64,13 @@ The file appears in the `excel/` folder a minute later. Open only works while th
 
 To change the template, replace `RFQ-CXXXXXX_Project_name.xlsx` in the repo with your new version
 (keep the same layout: item row 10, totals row below it).
+
+## Alerts and reminders
+
+- One short alert per new supply RFQ. Tap it to open the Excel on GitHub (you must be logged in on the phone).
+- A "CLOSING" reminder once a day while there are 2 working days or less left to buy the document.
+  Public holidays are not taken into account.
+- To stop reminders for an RFQ (already bought, or not interested), add its number (KTM30004185 or K3-04185)
+  on its own line in a file called `skip.txt`.
+- Excel: quantities are copied to the selling and all three supplier blocks. Type a supplier's USD price and the
+  RM cost and total calculate from the USD rate in cell Q6. If the quote is already in RM, type over the RM cell.
