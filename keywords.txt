@@ -3,6 +3,17 @@
 # A keyword matches anywhere inside a word, so "hantar" also catches menghantar and penghantaran.
 #
 # [supply]  an RFQ must contain at least one of these to be kept.
+# [work]    an RFQ that contains any of these is DROPPED (installation, service, repair...).
+#           Exception built in: a work word that only describes the goods does NOT count, e.g.
+#           "maintenance spare parts", "service kit", "construction materials", "alat ganti".
+#           Every run prints the RFQ numbers dropped this way in the Actions log so you can check.
+#
+# mode = strict  -> drop RFQs with a [work] word (what you asked for)
+# mode = review  -> keep them but mark REVIEW instead of dropping
+
+mode = strict
+
+[supply]  an RFQ must contain at least one of these to be kept.
 # [work]    if an RFQ ALSO contains one of these it is marked REVIEW (you still get the alert,
 #           but check it, e.g. "supply, delivery and installation").
 #           An RFQ with no [supply] keyword is ignored completely.
@@ -48,3 +59,5 @@ pemasangan
 pembinaan
 pembaikan
 kerja
+servis
+penyelengaraan

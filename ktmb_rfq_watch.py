@@ -42,28 +42,49 @@ DEFAULT_SUPPLY = ["supply", "supplies", "supplying", "deliver", "purchase", "pro
 DEFAULT_WORK = ["maintenance", "maintain", "service", "repair", "restoration", "install", "construct",
                 "consultancy", "audit", "inspection", "upgrad", "commissioning", "refurbish", "renovat",
                 "painting", "waterproofing", "baikpulih", "penyelenggaraan", "penyenggaraan",
-                "perkhidmatan", "perkh", "pemasangan", "pembinaan", "pembaikan", "kerja"]
+                "perkhidmatan", "perkh", "pemasangan", "pembinaan", "pembaikan", "kerja", "servis", "penyelengaraan"]
 KEYWORDS_FILE = Path(os.getenv("RFQ_KEYWORDS_FILE") or Path(__file__).with_name("keywords.txt"))
 
 
 def load_keywords():
-    sections, current = {"supply": [], "work": []}, None
+    sections, current, mode = {"supply": [], "work": []}, None, "strict"
     if KEYWORDS_FILE.exists():
         for line in KEYWORDS_FILE.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            if line.lower() in ("[supply]", "[work]"):
+            if re.fullmatch(r"mode\s*=\s*(strict|review)", line, re.I):
+                mode = line.split("=")[1].strip().lower()
+            elif line.lower() in ("[supply]", "[work]"):
                 current = line.strip("[]").lower()
             elif current:
                 sections[current].append(line.lower())
     supply = sections["supply"] or DEFAULT_SUPPLY
     work = sections["work"] or DEFAULT_WORK
     return (re.compile("|".join(re.escape(w) for w in supply), re.I),
-            re.compile("|".join(re.escape(w) for w in work), re.I), len(supply), len(work))
+            re.compile("|".join(re.escape(w) for w in work), re.I), len(supply), len(work), mode)
 
 
-SUPPLY_RE, WORK_RE, N_SUPPLY, N_WORK = load_keywords()
+SUPPLY_RE, WORK_RE, N_SUPPLY, N_WORK, MODE = load_keywords()
+
+# A work word that only DESCRIBES the goods being supplied is not work:
+# "maintenance spare parts", "service kit", "construction materials", "alat ganti", "spare parts for maintenance of ..."
+_NOUNS = (r"(spare|spares|part|parts|kit|kits|tool|tools|equipment|material|materials|consumable|consumables|"
+          r"item|items|accessor\w*|supplies|set|sets|gauge|gauges|vehicle|vehicles)")
+GOODS_PHRASE_RE = re.compile(
+    r"\b(maintenance|servicing|service|repair|inspection|testing|test|construction|calibration)\s+" + _NOUNS + r"\b"
+    r"|\binstallation\s+(kit|kits|accessor\w*)\b"
+    r"|\b(alat|peralatan|bahan|kit|bahagian|komponen)\s+(ganti\s+)?(untuk\s+)?"
+    r"(penyelenggaraan|penyenggaraan|penyelengaraan|servis|pembaikan)\b"
+    r"|\balat\s+ganti\b"
+    r"|\b(spare\s+parts?|parts?|tools?|materials?|equipment|kit|consumables?)\s+(for|used\s+for|untuk)\s+"
+    r"(\w+\s+){0,3}(maintenance|repair|servicing|service|penyelenggaraan)\b",
+    re.I,
+)
+
+
+def has_work(text):
+    return bool(WORK_RE.search(GOODS_PHRASE_RE.sub(" ", text)))
 
 
 # ----------------------------- fetching / parsing -----------------------------
@@ -128,12 +149,18 @@ def parse_rows(html):
 def classify(row):
     text = f"{row['title']} {row['desc']}"
     has_supply = bool(SUPPLY_RE.search(text))
-    has_work = bool(WORK_RE.search(text))
-    if has_supply and not has_work:
+    work = has_work(text)
+    if has_supply and not work:
         return "MATCH"
-    if has_supply and has_work:
+    if has_supply and work and MODE == "review":
         return "REVIEW"
-    return "SKIP"
+    return "SKIP"  # strict mode: any work word (installation, service...) drops the RFQ
+
+
+def excluded_for_work(row):
+    """Supply RFQs dropped only because of a work word; listed in the log so you can audit the filter."""
+    text = f"{row['title']} {row['desc']}"
+    return MODE == "strict" and bool(SUPPLY_RE.search(text)) and has_work(text)
 
 
 def is_open(row, today):
@@ -298,9 +325,13 @@ def main():
     if first_run and not args.notify_existing:
         relevant = []
 
-    print(f"Keywords loaded: {N_SUPPLY} supply, {N_WORK} work.")
+    print(f"Keywords loaded: {N_SUPPLY} supply, {N_WORK} work, mode={MODE}.")
+    dropped = [r for r in rows if excluded_for_work(r)]
+    if dropped:
+        print("Dropped because of a work word (check keywords.txt if one of these is really supply): "
+              + ", ".join(r["rfq"] for r in dropped))
     print(f"{len(rows)} RFQs on page, {len(new_rows)} new, "
-          f"{sum(r['cat'] != 'SKIP' for r in rows)} supply/delivery (MATCH or REVIEW).")
+          f"{sum(r['cat'] != 'SKIP' for r in rows)} supply/delivery.")
     if args.show_all:
         for r in rows:
             flag = "NEW" if r in new_rows else "   "
