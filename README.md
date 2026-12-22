@@ -74,3 +74,9 @@ To change the template, replace `RFQ-CXXXXXX_Project_name.xlsx` in the repo with
   on its own line in a file called `skip.txt`.
 - Excel: quantities are copied to the selling and all three supplier blocks. Type a supplier's USD price and the
   RM cost and total calculate from the USD rate in cell Q6. If the quote is already in RM, type over the RM cell.
+
+## Office web page
+
+`site_build.py` turns `rfq_log.csv` into one page, published with GitHub Pages after every run.
+Turn it on once: Settings -> Pages -> Source: **GitHub Actions**. Needs a public repo on the free GitHub plan.
+Anyone who has the link can see the page.

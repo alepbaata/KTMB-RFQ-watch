@@ -158,6 +158,13 @@ def write_report(row, d):
     (REPORT_DIR / f"{safe}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
 
+def _visit_text(d):
+    """Site visit and/or briefing as one text for the log and the web page."""
+    real = lambda v: v if v and re.search(r"\d", v) else ""
+    briefing = real(d.get("briefing"))
+    return "; ".join(x for x in (real(d.get("site_visit")), briefing and f"Briefing: {briefing}") if x) or "-"
+
+
 def append_log(row, d):
     """Append one CSV line per item. Skips RFQs already logged."""
     header = ["rfq", "title", "category", "rfq_price_rm", "buy_by", "submission_deadline", "site_visit",
@@ -174,7 +181,7 @@ def append_log(row, d):
         for it in items:
             w.writerow([
                 row["rfq"], row["title"], row["cat"], row["price"], row["last_purchase"], row["closing"],
-                d.get("site_visit", ""), d.get("pic", ""), d.get("phone", ""), d.get("email", ""),
+                _visit_text(d), d.get("pic", ""), d.get("phone", ""), d.get("email", ""),
                 it["item_no"], it["description"], it["qty"], it["uom"], "", "",
                 "yes" if d.get("delivery_lines") else "no", row["url"],
             ])

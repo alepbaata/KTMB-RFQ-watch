@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>RFQ Watch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#1d1d1f;font:14px/1.45 Inter,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding-left:24px;padding-right:24px}
+header{border-bottom:1px solid #e8e8ed}
+header .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
+header img{width:180px;height:auto}
+main{padding-top:56px;padding-bottom:64px}
+.intro{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:48px;line-height:1.1;font-weight:600;letter-spacing:-.02em}
+.intro p{margin:10px 0 0;font-size:19px}
+h2{font-size:21px;font-weight:600;margin:48px 0 8px}
+.mute{color:#6e6e73}.small{font-size:13px}.red{color:#b3261e}.amber{color:#8a5300}
+input{width:280px;max-width:100%;height:44px;border:0;border-radius:12px;background:#f5f5f7;padding:0 16px;font:inherit;font-size:16px;color:inherit}
+table{width:100%;table-layout:fixed;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:18px 12px;border-bottom:1px solid #e8e8ed;overflow-wrap:anywhere}
+thead th{font-size:12px;font-weight:500;color:#6e6e73;padding-top:12px;padding-bottom:12px}
+tbody th{font-weight:600}th .small{font-weight:400}
+tr>*:first-child{padding-left:4px}
+a{color:#1f6b2a;text-decoration:none}a:hover{text-decoration:underline}
+.file{display:block;font-weight:600;padding:2px 0 8px}
+summary{cursor:pointer}
+.toggle{display:block;margin-top:6px;padding:4px 0;border:0;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.items td{padding:14px 16px;background:#f5f5f7}tr[hidden]{display:none!important}
+ol{padding-left:22px;margin:8px 0;font-weight:400}li{margin-bottom:4px}
+.rfqno{font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1.2}.count{font-size:17px;font-weight:600}
+details.closed>summary{margin-top:48px;font-size:17px}
+footer{margin-top:24px}
+@media (max-width:860px){
+  h1{font-size:36px}main{padding-top:32px}
+  table,tbody,tr,th,td{display:block;width:auto}
+  thead{display:none}
+  tr{border-bottom:1px solid #e8e8ed;padding:14px 0}
+  th,td,tr>*:first-child{border:0;padding:4px 0}
+  td::before{content:attr(data-label);display:block;font-size:12px;color:#6e6e73}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<img alt="Asia Rail, Mobility Solutions / Additive Manufacturing" src="data:image/gif;base64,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">
+<div class="small mute" id="updated"></div>
+</div></header>
+<main class="wrap">
+<div class="intro">
+<div><h1>RFQ Watch</h1><p class="mute">KTMB supply and delivery opportunities.</p></div>
+<input id="q" type="search" placeholder="Search" aria-label="Search title, RFQ number, item or person">
+</div>
+<div id="list"></div>
+<footer class="small mute">"Not listed" means KTMB's page gave no visit or briefing date. Confirm in the RFQ document.</footer>
+</main>
+<script>
+const DATA = __DATA__;
+const day = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ""); return m ? Date.UTC(+m[3], m[2] - 1, +m[1]) : null; };
+const now = new Date(Date.now() + 8 * 3600e3);  // Malaysia date
+const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+const left = s => day(s) === null ? null : Math.round((day(s) - today) / 864e5);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const link = (text, href, cls) => { const a = el("a", cls, text); a.href = href; return a; };
+
+const nice = s => day(s) === null ? (s || "-") : new Date(day(s)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const sub = (text, cls = "mute") => el("div", "small " + cls, text);
+function cell(label, ...kids) { const td = el("td"); td.dataset.label = label; td.append(...kids); return td; }
+
+function visitCell(r) {
+  if (!/\d/.test(r.visit)) return cell("Site visit", "Not listed");
+  const out = [];
+  r.visit.split("; ").forEach(part => {
+    const kind = part.startsWith("Briefing: ") ? "Briefing" : "Visit", text = part.replace("Briefing: ", "");
+    const m = /^(\d{1,2}\/\d{1,2}\/\d{4})[\s,-]*([\d.: ]+(?:[AP]M)?(?:\s*-\s*[\d.: ]+[AP]M)?)?[\s,-]*(.*)$/i.exec(text);
+    if (!m) { out.push(el("div", "", kind + ": " + text)); return; }
+    const passed = day(m[1]) < today;
+    out.push(el("div", passed ? "red" : "", kind + (passed ? " date passed" : " required")));
+    out.push(el("div", "", nice(m[1]) + (m[2] ? ", " + m[2].trim() : "")));
+    if (m[3]) out.push(sub(m[3]));
+  });
+  return cell("Site visit", ...out);
+}
+
+function row(r, group) {
+  const tr = el("tr"), first = el("th");
+  first.scope = "row";
+  const n = r.items.length;
+  first.append(el("div", "rfqno", r.no), el("div", "small mute", r.short), el("div", "count", n + (n === 1 ? " line item" : " line items")));
+  if (r.review) first.append(sub("Check first: mentions service work", "amber"));
+  const more = el("tr", "items"), box = el("td"), ol = el("ol");
+  more.hidden = true; box.colSpan = 6;
+  r.items.forEach(([no, desc, qty, uom]) => ol.append(el("li", "", `${qty} ${uom} × ${desc}` + (no ? ` (${no})` : ""))));
+  box.append(el("div", "small mute", r.title), ol); more.append(box);
+  const toggle = el("button", "toggle", "Show items ▸");
+  toggle.type = "button"; toggle.setAttribute("aria-expanded", "false");
+  toggle.onclick = () => {
+    more.hidden = !more.hidden;
+    toggle.textContent = more.hidden ? "Show items ▸" : "Hide items ▾";
+    toggle.setAttribute("aria-expanded", String(!more.hidden));
+  };
+  first.append(toggle);
+  const when = (label, date, counting) => {
+    const days = left(date), out = [el("div", "", label + " " + nice(date))];
+    if (counting && days !== null) out.push(sub(days === 0 ? "Today" : days + (days === 1 ? " day left" : " days left"), days <= 2 ? "red" : days <= 5 ? "amber" : "mute"));
+    return out;
+  };
+  const deadline = cell("Deadline", ...when("Buy by", r.buy, group === 0), ...when("Submit by", r.submit, group === 1));
+  const price = cell("RFQ price", el("div", "", "RM" + r.price));
+  const pic = cell("Person in charge", el("div", "", r.pic || "-"));
+  if (r.phone && r.phone !== "-") { const p = sub(""); p.append(link(r.phone, "tel:" + r.phone.replace(/[^\d+]/g, ""))); pic.append(p); }
+  const files = cell("Record");
+  if (r.excel) { const a = link("Excel ↓", "excel/" + encodeURIComponent(r.excel), "file"); a.download = r.excel; files.append(a); }
+  if (/^https?:/.test(r.url)) { const a = link("KTMB ↗", r.url, "file"); a.target = "_blank"; a.rel = "noopener"; files.append(a); }
+  tr.append(first, deadline, price, pic, visitCell(r), files);
+  return [tr, more];
+}
+
+function table(rows, group) {
+  const t = el("table"), head = el("tr"), body = el("tbody");
+  [["RFQ", 26], ["Deadline", 18], ["RFQ price", 10], ["Person in charge", 17], ["Site visit", 19], ["Record", 10]].forEach(([name, w]) => {
+    const th = el("th", "", name); th.scope = "col"; th.style.width = w + "%"; head.append(th);
+  });
+  const thead = el("thead"); thead.append(head);
+  body.append(...rows.flatMap(r => row(r, group)));
+  t.append(thead, body);
+  return t;
+}
+
+function draw() {
+  const q = document.getElementById("q").value.trim().toLowerCase(), list = document.getElementById("list");
+  list.replaceChildren();
+  const groups = [[], [], []];
+  DATA.rfqs.filter(r => !q || JSON.stringify([r.no, r.rfq, r.full, r.pic, r.items]).toLowerCase().includes(q))
+    .forEach(r => groups[(left(r.buy) ?? 0) >= 0 ? 0 : (left(r.submit) ?? -1) >= 0 ? 1 : 2].push(r));
+  groups[0].sort((a, b) => day(a.buy) - day(b.buy));
+  groups[1].sort((a, b) => day(a.submit) - day(b.submit));
+  groups[2].sort((a, b) => day(b.submit) - day(a.submit));
+  ["Can still buy", "Buying closed, submission still open", "Closed"].forEach((name, g) => {
+    if (!groups[g].length) return;
+    const label = `${name} (${groups[g].length})`;
+    if (g === 2) { const box = el("details", "closed"); box.open = !!q; box.append(el("summary", "mute", label), table(groups[g], g)); list.append(box); }
+    else list.append(el("h2", "", label), table(groups[g], g));
+  });
+  if (!list.children.length) list.append(el("p", "mute", q ? "Nothing matches that search." : "No RFQs yet. New ones appear after the next check."));
+}
+
+const up = new Date(DATA.updated), u = document.getElementById("updated");
+u.textContent = "Last checked " + up.toLocaleString("en-GB", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+if (Date.now() - up > 3.5 * 864e5) { u.textContent += ". Out of date: the daily check may have stopped."; u.className = "red"; }
+document.getElementById("q").addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
