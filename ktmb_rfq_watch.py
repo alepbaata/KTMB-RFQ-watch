@@ -34,30 +34,36 @@ STATE_FILE = Path(os.getenv("RFQ_STATE_FILE", "seen_rfqs.json"))
 MYT = timezone(timedelta(hours=8))
 
 # ---------------------------------------------------------------------------
-# Tune these two lists to change what counts as "suitable for us".
-# SUPPLY_WORDS: the RFQ must mention at least one.
-# WORK_WORDS:   if any appears too, the RFQ is marked REVIEW instead of MATCH
-#               (e.g. "supply, delivery and installation").
+# Keywords live in keywords.txt (edit it on GitHub). These are only the fallback
+# used when that file is missing or a section is empty.
 # ---------------------------------------------------------------------------
-SUPPLY_WORDS = [
-    r"\bsuppl(y|ies|ying)\b",
-    r"\bdeliver(y|ies)\b",
-    r"\bpurchase of\b",
-    r"bekal",          # bekalan, pembekalan, membekal
-    r"penghantaran",
-    r"pembelian",
-]
-WORK_WORDS = [
-    r"\bmaintenance\b", r"\bmaintain\b", r"\bservice(s|ing)?\b",
-    r"\brepair(s|ing)?\b", r"\brestoration\b", r"\binstall(ation|ing)?\b",
-    r"\bconstruct(ion)?\b", r"\bbuild\b", r"\bconsultancy\b",
-    r"\baudit(ing)?\b", r"\binspection\b", r"\bupgrad\w*", r"\bcommissioning\b",
-    r"\brefurbish\w*", r"\brenovat\w*", r"\bpainting\b", r"\bwaterproofing\b",
-    r"baikpulih", r"penyelenggaraan", r"penyenggaraan", r"perkhidmatan",
-    r"\bperkh\b", r"pemasangan", r"pembinaan", r"pembaikan", r"\bkerja\b",
-]
-SUPPLY_RE = re.compile("|".join(SUPPLY_WORDS), re.I)
-WORK_RE = re.compile("|".join(WORK_WORDS), re.I)
+DEFAULT_SUPPLY = ["supply", "supplies", "supplying", "deliver", "purchase", "procure", "bekal",
+                  "membekal", "hantar", "menghantar", "penghantaran", "pembelian", "membeli"]
+DEFAULT_WORK = ["maintenance", "maintain", "service", "repair", "restoration", "install", "construct",
+                "consultancy", "audit", "inspection", "upgrad", "commissioning", "refurbish", "renovat",
+                "painting", "waterproofing", "baikpulih", "penyelenggaraan", "penyenggaraan",
+                "perkhidmatan", "perkh", "pemasangan", "pembinaan", "pembaikan", "kerja"]
+KEYWORDS_FILE = Path(os.getenv("RFQ_KEYWORDS_FILE") or Path(__file__).with_name("keywords.txt"))
+
+
+def load_keywords():
+    sections, current = {"supply": [], "work": []}, None
+    if KEYWORDS_FILE.exists():
+        for line in KEYWORDS_FILE.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.lower() in ("[supply]", "[work]"):
+                current = line.strip("[]").lower()
+            elif current:
+                sections[current].append(line.lower())
+    supply = sections["supply"] or DEFAULT_SUPPLY
+    work = sections["work"] or DEFAULT_WORK
+    return (re.compile("|".join(re.escape(w) for w in supply), re.I),
+            re.compile("|".join(re.escape(w) for w in work), re.I), len(supply), len(work))
+
+
+SUPPLY_RE, WORK_RE, N_SUPPLY, N_WORK = load_keywords()
 
 
 # ----------------------------- fetching / parsing -----------------------------
@@ -280,7 +286,9 @@ def main():
         r["detail"] = get_detail(r, args)
         write_report(r, r["detail"])
         append_log(r, r["detail"])
-        print("Excel written:", fill_template(r, r["detail"], today))
+        path = fill_template(r, r["detail"], today)
+        print("Excel written:", path)
+        notify("KTMB: Excel ready", f"{r['rfq']}: {r['title']}\nFile: excel/{path.name} (in your GitHub repo, excel folder)")
         return 0
 
     first_run = not STATE_FILE.exists()
@@ -290,6 +298,7 @@ def main():
     if first_run and not args.notify_existing:
         relevant = []
 
+    print(f"Keywords loaded: {N_SUPPLY} supply, {N_WORK} work.")
     print(f"{len(rows)} RFQs on page, {len(new_rows)} new, "
           f"{sum(r['cat'] != 'SKIP' for r in rows)} supply/delivery (MATCH or REVIEW).")
     if args.show_all:

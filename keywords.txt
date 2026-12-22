@@ -1,0 +1,50 @@
+# KTMB RFQ watcher keywords. Edit this file on GitHub (pencil icon) and commit.
+# One keyword per line. Lines starting with # are ignored. Capital letters do not matter.
+# A keyword matches anywhere inside a word, so "hantar" also catches menghantar and penghantaran.
+#
+# [supply]  an RFQ must contain at least one of these to be kept.
+# [work]    if an RFQ ALSO contains one of these it is marked REVIEW (you still get the alert,
+#           but check it, e.g. "supply, delivery and installation").
+#           An RFQ with no [supply] keyword is ignored completely.
+
+[supply]
+supply
+supplies
+supplying
+deliver
+purchase
+procure
+bekal
+membekal
+hantar
+menghantar
+penghantaran
+pembelian
+membeli
+
+[work]
+maintenance
+maintain
+service
+repair
+restoration
+install
+construct
+consultancy
+audit
+inspection
+upgrad
+commissioning
+refurbish
+renovat
+painting
+waterproofing
+baikpulih
+penyelenggaraan
+penyenggaraan
+perkhidmatan
+perkh
+pemasangan
+pembinaan
+pembaikan
+kerja
