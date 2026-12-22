@@ -1,0 +1,48 @@
+name: KTMB RFQ watch
+
+on:
+  schedule:
+    # 01:00 UTC = 09:00 Malaysia time, Monday to Friday.
+    # To match your Mon/Wed routine exactly, change "1-5" to "1,3".
+    - cron: "0 1 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      rfq:
+        description: "Optional: RFQ number to build an Excel for (example KTM30003697). Leave empty for a normal check."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Check KTMB for new RFQs
+        run: |
+          if [ -n "$RFQ_INPUT" ]; then
+            python ktmb_rfq_watch.py --excel-for "$RFQ_INPUT"
+          else
+            python ktmb_rfq_watch.py
+          fi
+        env:
+          RFQ_INPUT: ${{ github.event.inputs.rfq }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: Save list of seen RFQs
+        run: |
+          git config user.name "rfq-watch"
+          git config user.email "rfq-watch@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "Update seen RFQs" && git push)
